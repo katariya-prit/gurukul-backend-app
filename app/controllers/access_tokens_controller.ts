@@ -2,6 +2,7 @@ import User from '#models/user'
 import { loginValidator } from '#validators/user'
 import type { HttpContext } from '@adonisjs/core/http'
 import { errors } from '@vinejs/vine'
+import { removePresence } from '#services/chat_presence_service'
 
 export default class AccessTokensController {
   async store({ request, response, auth }: HttpContext) {
@@ -68,6 +69,8 @@ export default class AccessTokensController {
   }
 
   async destroy({ auth, response }: HttpContext) {
+    const user = auth.getUserOrFail()
+    removePresence(String(user.suid))
     await auth.use('api').invalidateToken()
 
     return response.status(200).json({

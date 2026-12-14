@@ -15,7 +15,8 @@
     "test": "node ace test",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "load-test": "node scripts/load_tester.mjs"
   },
   "imports": {
     "#controllers/*": "./app/controllers/*.js",

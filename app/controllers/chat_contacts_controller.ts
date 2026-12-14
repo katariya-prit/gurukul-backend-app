@@ -3,6 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import User from '#models/user'
 import UserContact from '#models/user_contact'
 import UserBlock from '#models/user_block'
+import { getOnlineSuids, pingPresence } from '#services/chat_presence_service'
 import {
   createContactValidator,
   updateContactValidator,
@@ -10,6 +11,72 @@ import {
 } from '#validators/chat'
 
 export default class ChatContactsController {
+  async users({ auth, response }: HttpContext) {
+    const me = auth.getUserOrFail()
+    if (me.roleCode === 'STUDENT') {
+      return response.forbidden({
+        success: false,
+        message: 'Students can only chat inside their groups.',
+      })
+    }
+
+    const users = await User.query()
+      .where('status', 'APPROVED')
+      .select('suid', 'name', 'avatar', 'roleCode')
+      .orderBy('name', 'asc')
+
+    return response.ok({
+      success: true,
+      data: users.map((user) => ({
+        suid: String(user.suid),
+        name: user.name,
+        avatar: user.avatar,
+        role_code: user.roleCode,
+      })),
+    })
+  }
+
+  async presencePing({ auth, response }: HttpContext) {
+    const me = auth.getUserOrFail()
+    pingPresence(String(me.suid))
+    return response.ok({ success: true })
+  }
+
+  async presence({ auth, response }: HttpContext) {
+    const me = auth.getUserOrFail()
+    const online = getOnlineSuids()
+
+    if (me.roleCode !== 'STUDENT' || online.length === 0) {
+      return response.ok({ success: true, data: { online } })
+    }
+
+    const groups = await db.rawQuery<{
+      rows: Array<{
+        member_ids: Array<number | string> | null
+        created_by: number | string | null
+        creator_left: boolean
+      }>
+    }>(
+      `SELECT member_ids, created_by, creator_left
+       FROM groups
+       WHERE :suid::bigint = ANY(member_ids)
+          OR (created_by = :suid::bigint AND creator_left = false)`,
+      { suid: String(me.suid) }
+    )
+    const allowedSuids = new Set<string>()
+    for (const group of groups.rows) {
+      for (const suid of group.member_ids ?? []) allowedSuids.add(String(suid))
+      if (group.created_by !== null && !group.creator_left) {
+        allowedSuids.add(String(group.created_by))
+      }
+    }
+
+    return response.ok({
+      success: true,
+      data: { online: online.filter((suid) => allowedSuids.has(suid)) },
+    })
+  }
+
   /**
    * GET /chat/users/lookup/:suid
    * Dial lookup: returns user profile only if approved.

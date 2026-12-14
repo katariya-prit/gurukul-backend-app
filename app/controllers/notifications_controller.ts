@@ -117,4 +117,51 @@ export default class NotificationsController {
       return response.badRequest({ success: false, message: error.message })
     }
   }
+
+  async destroy({ params, auth, response }: HttpContext) {
+    try {
+      const user = auth.getUserOrFail()
+      const userId = String(user.suid)
+      const roleCode = user.roleCode
+
+      const notification = await Notification.query()
+        .where('id', params.id)
+        .where((q) => {
+          q.where('user_id', userId)
+          if (roleCode) {
+            q.orWhere('target_role', roleCode)
+          }
+        })
+        .first()
+
+      if (notification) {
+        await notification.delete()
+      }
+
+      return response.ok({ success: true })
+    } catch (error: any) {
+      return response.badRequest({ success: false, message: error.message })
+    }
+  }
+
+  async clearAll({ auth, response }: HttpContext) {
+    try {
+      const user = auth.getUserOrFail()
+      const userId = String(user.suid)
+      const roleCode = user.roleCode
+
+      await Notification.query()
+        .where((q) => {
+          q.where('user_id', userId)
+          if (roleCode) {
+            q.orWhere('target_role', roleCode)
+          }
+        })
+        .delete()
+
+      return response.ok({ success: true })
+    } catch (error: any) {
+      return response.badRequest({ success: false, message: error.message })
+    }
+  }
 }
