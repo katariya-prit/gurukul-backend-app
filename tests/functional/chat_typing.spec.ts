@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
+import db from '@adonisjs/lucid/services/db'
 import transmit from '@adonisjs/transmit/services/main'
 import User from '#models/user'
 import UserBlock from '#models/user_block'
@@ -35,6 +37,19 @@ async function findApprovedPeers(sender: User, count: number): Promise<User[]> {
 
 function dmKey(firstSuid: string, secondSuid: string): string {
   return `dm_${[firstSuid, secondSuid].sort().join('__')}`
+}
+
+async function createGroup(createdBy: User, memberIds: User[]): Promise<number> {
+  const inserted = await db
+    .table('groups')
+    .insert({
+      group_name: `Typing test ${randomUUID()}`,
+      member_ids: memberIds.map((user) => String(user.suid)),
+      created_by: createdBy.suid,
+    })
+    .returning('group_id')
+
+  return Number(inserted[0].group_id)
 }
 
 test.group('Chat Typing API', (group) => {
@@ -79,13 +94,14 @@ test.group('Chat Typing API', (group) => {
     const second = peers[1]
     if (!first || !second)
       throw new Error('Two approved chat recipients are required for this test')
+    const groupId = await createGroup(sender, [first, second])
 
     await captureBroadcasts(async (broadcasts) => {
       const response = await client
         .post('/chat/typing')
         .loginAs(sender)
         .json({
-          conv_key: 'group_1',
+          conv_key: `group_${groupId}`,
           to_suids: [String(first.suid), String(second.suid), String(sender.suid)],
           typing: true,
         })
@@ -107,13 +123,14 @@ test.group('Chat Typing API', (group) => {
     const peers = await findApprovedPeers(sender, 1)
     const recipient = peers[0]
     if (!recipient) throw new Error('An approved chat recipient is required for this test')
+    const groupId = await createGroup(sender, [recipient])
 
     await captureBroadcasts(async (broadcasts) => {
       const response = await client
         .post('/chat/typing')
         .loginAs(sender)
         .json({
-          conv_key: 'group_11',
+          conv_key: `group_${groupId}`,
           to_suids: [String(recipient.suid)],
           typing: false,
         })
@@ -147,13 +164,14 @@ test.group('Chat Typing API', (group) => {
 
   test('self-only recipient list succeeds without broadcasting', async ({ client, assert }) => {
     const sender = await User.findByOrFail('username', 'super-admin')
+    const groupId = await createGroup(sender, [sender])
 
     await captureBroadcasts(async (broadcasts) => {
       const response = await client
         .post('/chat/typing')
         .loginAs(sender)
         .json({
-          conv_key: 'group_12',
+          conv_key: `group_${groupId}`,
           to_suids: [String(sender.suid)],
           typing: true,
         })
@@ -241,10 +259,11 @@ test.group('Chat Typing API', (group) => {
     const peers = await findApprovedPeers(sender, 1)
     const recipient = peers[0]
     if (!recipient) throw new Error('An approved chat recipient is required for this test')
+    const groupId = await createGroup(sender, [recipient])
 
     await captureBroadcasts(async (broadcasts) => {
       const body = {
-        conv_key: `group_${Date.now()}`,
+        conv_key: `group_${groupId}`,
         to_suids: [String(recipient.suid)],
         typing: true,
       }
@@ -255,6 +274,29 @@ test.group('Chat Typing API', (group) => {
       second.assertStatus(200)
       assert.equal(broadcasts.length, 1)
     })
+  })
+
+  test('rejects group typing from a non-member', async ({ client }) => {
+    const peers = await User.query()
+      .where('status', 'APPROVED')
+      .whereNot('role_code', 'SUPER_ADMIN')
+      .limit(2)
+    const member = peers[0]
+    const outsider = peers[1]
+    if (!member || !outsider)
+      throw new Error('Two approved chat recipients are required for this test')
+    const groupId = await createGroup(member, [member])
+
+    const response = await client
+      .post('/chat/typing')
+      .loginAs(outsider)
+      .json({
+        conv_key: `group_${groupId}`,
+        to_suids: [String(member.suid)],
+        typing: true,
+      })
+
+    response.assertStatus(403)
   })
 
   test('unknown API routes return JSON 404 responses', async ({ client, assert }) => {

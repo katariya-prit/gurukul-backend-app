@@ -27,6 +27,19 @@ const reactionEmojiRule = vine.createRule((value, _, field) => {
   }
 })
 
+export const uploadedChatAttachmentValidator = vine.object({
+  public_id: vine.string().trim().minLength(1).maxLength(500),
+  version: vine.number().positive().withoutDecimals(),
+  signature: vine.string().trim().minLength(1).maxLength(256),
+  resource_type: vine.string().trim().minLength(1).maxLength(20),
+  format: vine.string().trim().minLength(1).maxLength(20).nullable().optional(),
+  bytes: vine.number().positive().withoutDecimals(),
+  width: vine.number().positive().withoutDecimals().optional(),
+  height: vine.number().positive().withoutDecimals().optional(),
+  duration: vine.number().positive().optional(),
+  original_filename: vine.string().maxLength(200).nullable().optional(),
+})
+
 export const lookupUserValidator = vine.compile(
   vine.object({
     suid: vine.string().trim().regex(/^\d+$/),
@@ -49,9 +62,97 @@ export const updateContactValidator = vine.compile(
 export const sendMessageValidator = vine.compile(
   vine.object({
     to_user_id: vine.string().trim().regex(/^\d+$/),
-    body: vine.string().trim().minLength(1).maxLength(2000),
+    body: vine.string().trim().maxLength(2000).nullable().optional(),
     client_id: vine.string().trim().optional(),
+    attachment: uploadedChatAttachmentValidator.nullable().optional(),
   })
+)
+
+export const groupMessageValidator = vine.compile(
+  vine.object({
+    text: vine.string().trim().maxLength(2000).nullable().optional(),
+    body: vine.string().trim().maxLength(2000).nullable().optional(),
+    client_id: vine.string().trim().maxLength(120).optional(),
+    attachment: uploadedChatAttachmentValidator.nullable().optional(),
+  })
+)
+
+export const chatUploadSignValidator = vine.compile(
+  vine.object({
+    kind: vine.enum(['image', 'video', 'audio', 'document'] as const),
+    name: vine.string().trim().minLength(1).maxLength(200),
+    size: vine.number().positive().withoutDecimals(),
+    group_id: vine.number().positive().withoutDecimals().optional(),
+  })
+)
+
+const groupSettingsFields = {
+  add_members: vine.enum(['everyone', 'admins'] as const).optional(),
+  share_invite: vine.enum(['everyone', 'admins'] as const).optional(),
+  approve_new: vine.boolean().optional(),
+  send_messages: vine.enum(['everyone', 'admins'] as const).optional(),
+  send_history: vine.enum(['everyone', 'admins'] as const).optional(),
+  edit_settings: vine.enum(['everyone', 'admins'] as const).optional(),
+}
+
+const atLeastOneGroupSettingRule = vine.createRule((value, _, field) => {
+  if (!Object.values(value as Record<string, unknown>).some((item) => item !== undefined)) {
+    field.report('At least one setting is required.', 'setting_required', field)
+  }
+})
+
+const atLeastOneDmSettingRule = vine.createRule((value, _, field) => {
+  if (!Object.values(value as Record<string, unknown>).some((item) => item !== undefined)) {
+    field.report('At least one setting is required.', 'setting_required', field)
+  }
+})
+
+const uniqueSuidsRule = vine.createRule((value, _, field) => {
+  if (!Array.isArray(value)) return
+  const suids = value as string[]
+  if (new Set(suids).size !== suids.length) {
+    field.report('SUIDs must be unique.', 'unique_suids', field)
+  }
+})
+
+export const chatGroupDetailsValidator = vine.compile(
+  vine
+    .object({
+      name: vine.string().trim().minLength(1).maxLength(255).optional(),
+      description: vine.string().trim().nullable().optional(),
+      avatar: uploadedChatAttachmentValidator.nullable().optional(),
+      ttl_ms: vine.number().positive().withoutDecimals().nullable().optional(),
+      advanced_privacy: vine.boolean().optional(),
+    })
+    .use(atLeastOneDmSettingRule())
+)
+
+export const chatGroupSettingsValidator = vine.compile(
+  vine.object(groupSettingsFields).use(atLeastOneGroupSettingRule())
+)
+
+export const chatGroupAdminValidator = vine.compile(
+  vine.object({
+    is_admin: vine.boolean(),
+  })
+)
+
+export const chatGroupMembersValidator = vine.compile(
+  vine.object({
+    suids: vine
+      .array(vine.string().trim().regex(/^\d+$/))
+      .minLength(1)
+      .use(uniqueSuidsRule()),
+  })
+)
+
+export const chatDmSettingsValidator = vine.compile(
+  vine
+    .object({
+      ttl_ms: vine.number().positive().withoutDecimals().nullable().optional(),
+      advanced_privacy: vine.boolean().optional(),
+    })
+    .use(atLeastOneDmSettingRule())
 )
 
 export const markReadValidator = vine.compile(

@@ -1279,6 +1279,246 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/lesson_submissions_controller').default['forLesson']>>>
     }
   }
+  'chat_groups.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/chat/groups/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['show']>>>
+    }
+  }
+  'chat_groups.update': {
+    methods: ["PATCH"]
+    pattern: '/chat/groups/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/chat').chatGroupDetailsValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/chat').chatGroupDetailsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'chat_groups.update_settings': {
+    methods: ["PATCH"]
+    pattern: '/chat/groups/:id/settings'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/chat').chatGroupSettingsValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/chat').chatGroupSettingsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['updateSettings']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['updateSettings']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'chat_groups.update_admin': {
+    methods: ["PUT"]
+    pattern: '/chat/groups/:id/admins/:suid'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/chat').chatGroupAdminValidator)>>
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; suid: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/chat').chatGroupAdminValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['updateAdmin']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['updateAdmin']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'chat_groups.add_members': {
+    methods: ["POST"]
+    pattern: '/chat/groups/:id/members'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/chat').chatGroupMembersValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/chat').chatGroupMembersValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['addMembers']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['addMembers']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'chat_groups.remove_member': {
+    methods: ["DELETE"]
+    pattern: '/chat/groups/:id/members/:suid'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; suid: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['removeMember']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['removeMember']>>>
+    }
+  }
+  'chat_groups.leave': {
+    methods: ["POST"]
+    pattern: '/chat/groups/:id/leave'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['leave']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['leave']>>>
+    }
+  }
+  'chat_groups.invite': {
+    methods: ["POST"]
+    pattern: '/chat/groups/:id/invite'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['invite']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['invite']>>>
+    }
+  }
+  'chat_groups.reset_invite': {
+    methods: ["DELETE"]
+    pattern: '/chat/groups/:id/invite'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['resetInvite']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['resetInvite']>>>
+    }
+  }
+  'chat_groups.requests': {
+    methods: ["GET","HEAD"]
+    pattern: '/chat/groups/:id/requests'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['requests']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['requests']>>>
+    }
+  }
+  'chat_groups.approve_request': {
+    methods: ["POST"]
+    pattern: '/chat/groups/:id/requests/:suid/approve'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; suid: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['approveRequest']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['approveRequest']>>>
+    }
+  }
+  'chat_groups.reject_request': {
+    methods: ["POST"]
+    pattern: '/chat/groups/:id/requests/:suid/reject'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; suid: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['rejectRequest']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['rejectRequest']>>>
+    }
+  }
+  'chat_groups.join_invite': {
+    methods: ["POST"]
+    pattern: '/chat/invites/:token/join'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { token: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['joinInvite']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['joinInvite']>>>
+    }
+  }
+  'chat_groups.dm_settings': {
+    methods: ["GET","HEAD"]
+    pattern: '/chat/dm/:suid/settings'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { suid: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['dmSettings']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['dmSettings']>>>
+    }
+  }
+  'chat_groups.update_dm_settings': {
+    methods: ["PATCH"]
+    pattern: '/chat/dm/:suid/settings'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/chat').chatDmSettingsValidator)>>
+      paramsTuple: [ParamValue]
+      params: { suid: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/chat').chatDmSettingsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['updateDmSettings']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_groups_controller').default['updateDmSettings']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'chat_uploads.config': {
+    methods: ["GET","HEAD"]
+    pattern: '/chat/uploads/config'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_uploads_controller').default['config']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_uploads_controller').default['config']>>>
+    }
+  }
+  'chat_uploads.sign': {
+    methods: ["POST"]
+    pattern: '/chat/uploads/sign'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/chat').chatUploadSignValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/chat').chatUploadSignValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_uploads_controller').default['sign']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_uploads_controller').default['sign']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'chat_contacts.users': {
+    methods: ["GET","HEAD"]
+    pattern: '/chat/users'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_contacts_controller').default['users']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_contacts_controller').default['users']>>>
+    }
+  }
+  'chat_contacts.presence_ping': {
+    methods: ["POST"]
+    pattern: '/chat/presence/ping'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_contacts_controller').default['presencePing']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_contacts_controller').default['presencePing']>>>
+    }
+  }
+  'chat_contacts.presence': {
+    methods: ["GET","HEAD"]
+    pattern: '/chat/presence'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_contacts_controller').default['presence']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_contacts_controller').default['presence']>>>
+    }
+  }
   'chat_contacts.lookup': {
     methods: ["GET","HEAD"]
     pattern: '/chat/users/lookup/:suid'
@@ -1439,12 +1679,12 @@ export interface Registry {
     methods: ["POST"]
     pattern: '/chat/:convKey/messages'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#validators/chat').groupMessageValidator)>>
       paramsTuple: [ParamValue]
       params: { convKey: ParamValue }
-      query: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/chat').groupMessageValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/chat_messages_controller').default['convPostMessage']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_messages_controller').default['convPostMessage']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/chat_messages_controller').default['convPostMessage']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'chat_messages.store': {

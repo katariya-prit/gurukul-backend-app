@@ -110,6 +110,26 @@ export type ScannedRoutes = {
     'lesson_submissions.re_evaluate': { paramsTuple: [ParamValue]; params: {'submissionId': ParamValue} }
     'lesson_submissions.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'lesson_submissions.for_lesson': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.update_settings': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.update_admin': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'suid': ParamValue} }
+    'chat_groups.add_members': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.remove_member': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'suid': ParamValue} }
+    'chat_groups.leave': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.invite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.reset_invite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.requests': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.approve_request': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'suid': ParamValue} }
+    'chat_groups.reject_request': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'suid': ParamValue} }
+    'chat_groups.join_invite': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'chat_groups.dm_settings': { paramsTuple: [ParamValue]; params: {'suid': ParamValue} }
+    'chat_groups.update_dm_settings': { paramsTuple: [ParamValue]; params: {'suid': ParamValue} }
+    'chat_uploads.config': { paramsTuple?: []; params?: {} }
+    'chat_uploads.sign': { paramsTuple?: []; params?: {} }
+    'chat_contacts.users': { paramsTuple?: []; params?: {} }
+    'chat_contacts.presence_ping': { paramsTuple?: []; params?: {} }
+    'chat_contacts.presence': { paramsTuple?: []; params?: {} }
     'chat_contacts.lookup': { paramsTuple: [ParamValue]; params: {'suid': ParamValue} }
     'chat_contacts.index': { paramsTuple?: []; params?: {} }
     'chat_contacts.store': { paramsTuple?: []; params?: {} }
@@ -181,6 +201,12 @@ export type ScannedRoutes = {
     'lesson.created': { paramsTuple?: []; params?: {} }
     'lesson_submissions.mine': { paramsTuple?: []; params?: {} }
     'lesson_submissions.for_lesson': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.requests': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.dm_settings': { paramsTuple: [ParamValue]; params: {'suid': ParamValue} }
+    'chat_uploads.config': { paramsTuple?: []; params?: {} }
+    'chat_contacts.users': { paramsTuple?: []; params?: {} }
+    'chat_contacts.presence': { paramsTuple?: []; params?: {} }
     'chat_contacts.lookup': { paramsTuple: [ParamValue]; params: {'suid': ParamValue} }
     'chat_contacts.index': { paramsTuple?: []; params?: {} }
     'chat_contacts.blocks': { paramsTuple?: []; params?: {} }
@@ -240,6 +266,12 @@ export type ScannedRoutes = {
     'lesson.created': { paramsTuple?: []; params?: {} }
     'lesson_submissions.mine': { paramsTuple?: []; params?: {} }
     'lesson_submissions.for_lesson': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.requests': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.dm_settings': { paramsTuple: [ParamValue]; params: {'suid': ParamValue} }
+    'chat_uploads.config': { paramsTuple?: []; params?: {} }
+    'chat_contacts.users': { paramsTuple?: []; params?: {} }
+    'chat_contacts.presence': { paramsTuple?: []; params?: {} }
     'chat_contacts.lookup': { paramsTuple: [ParamValue]; params: {'suid': ParamValue} }
     'chat_contacts.index': { paramsTuple?: []; params?: {} }
     'chat_contacts.blocks': { paramsTuple?: []; params?: {} }
@@ -270,6 +302,14 @@ export type ScannedRoutes = {
     'lesson.store': { paramsTuple?: []; params?: {} }
     'lesson_submissions.re_evaluate': { paramsTuple: [ParamValue]; params: {'submissionId': ParamValue} }
     'lesson_submissions.submit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.add_members': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.leave': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.invite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.approve_request': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'suid': ParamValue} }
+    'chat_groups.reject_request': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'suid': ParamValue} }
+    'chat_groups.join_invite': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'chat_uploads.sign': { paramsTuple?: []; params?: {} }
+    'chat_contacts.presence_ping': { paramsTuple?: []; params?: {} }
     'chat_contacts.store': { paramsTuple?: []; params?: {} }
     'chat_contacts.block': { paramsTuple?: []; params?: {} }
     'chat_messages.read_peer': { paramsTuple: [ParamValue]; params: {'peerId': ParamValue} }
@@ -298,6 +338,7 @@ export type ScannedRoutes = {
     'quotes.update_quote': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'daily_darshans.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'lesson_submissions.grade': { paramsTuple: [ParamValue]; params: {'submissionId': ParamValue} }
+    'chat_groups.update_admin': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'suid': ParamValue} }
     'chat_contacts.update': { paramsTuple: [ParamValue]; params: {'contactId': ParamValue} }
     'chat_reactions.set': { paramsTuple?: []; params?: {} }
   }
@@ -314,6 +355,8 @@ export type ScannedRoutes = {
     'quotes.delete_quote': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'daily_darshans.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'lesson.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.remove_member': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'suid': ParamValue} }
+    'chat_groups.reset_invite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'chat_contacts.destroy': { paramsTuple: [ParamValue]; params: {'contactId': ParamValue} }
     'chat_contacts.unblock': { paramsTuple: [ParamValue]; params: {'userId': ParamValue} }
     'chat_messages.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -323,6 +366,9 @@ export type ScannedRoutes = {
     'functionality_items.set_active': { paramsTuple: [ParamValue]; params: {'itemId': ParamValue} }
     'dashboard_widgets.set_active': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'overviews.update_metadata': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.update_settings': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'chat_groups.update_dm_settings': { paramsTuple: [ParamValue]; params: {'suid': ParamValue} }
   }
   OPTIONS: {
   }

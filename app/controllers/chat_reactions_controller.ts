@@ -9,6 +9,11 @@ import User from '#models/user'
 import UserBlock from '#models/user_block'
 import { ensureGroupMessagesTable } from '#controllers/chat_messages_controller'
 import { loadReactionMap, setReaction } from '#services/chat_reaction_service'
+import {
+  canAccessChatGroup,
+  findChatGroup,
+  getChatGroupParticipantSuids,
+} from '#services/chat_group_access_service'
 import { reactionValidator } from '#validators/chat'
 
 const reactionRateLimits = new Map<string, number[]>()
@@ -122,44 +127,77 @@ export default class ChatReactionsController {
           return response.notFound({ success: false, message: 'Message not found.' })
         }
         groupId = parsedGroupId
-        await ensureGroupMessagesTable()
 
-        const groupResult = await db.rawQuery(
-          'SELECT member_ids FROM groups WHERE group_id = :groupId LIMIT 1',
-          { groupId }
-        )
-        const group = groupResult.rows[0] as { member_ids?: (string | number)[] } | undefined
+        const group = await findChatGroup(groupId)
         if (!group) {
           return response.notFound({ success: false, message: 'Message not found.' })
         }
 
-        const memberSuids = Array.isArray(group.member_ids)
-          ? group.member_ids.map((suid) => String(suid))
-          : []
-        if (!memberSuids.includes(mySuid) && me.roleCode !== 'SUPER_ADMIN') {
+        if (!canAccessChatGroup(group, mySuid, me.roleCode)) {
           return response.forbidden({
             success: false,
             message: 'Not allowed to react to this chat.',
           })
         }
 
+        await ensureGroupMessagesTable()
         let message: { id: string | number; client_id: string | null } | undefined
         if (payload.message_id) {
           const result = await db.rawQuery(
             `SELECT id, client_id
-             FROM group_messages
-             WHERE id = :messageId AND group_id = :groupId AND deleted_at IS NULL
+             FROM group_messages gm
+             WHERE gm.id = :messageId AND gm.group_id = :groupId AND gm.deleted_at IS NULL
+               AND gm.created_at >= COALESCE(
+                 (
+                   SELECT history_from
+                   FROM group_member_history
+                   WHERE group_id = :groupId AND suid = :suid::bigint
+                 ),
+                 '-infinity'::timestamptz
+               )
+               AND (
+                 :ttlMs::bigint IS NULL
+                 OR :ttlSince::timestamptz IS NULL
+                 OR gm.created_at < :ttlSince::timestamptz
+                 OR gm.created_at + (:ttlMs::bigint * INTERVAL '1 millisecond') > NOW()
+               )
              LIMIT 1`,
-            { messageId: payload.message_id, groupId }
+            {
+              messageId: payload.message_id,
+              groupId,
+              suid: mySuid,
+              ttlMs: group.ttl_ms === null ? null : String(group.ttl_ms),
+              ttlSince: group.ttl_since,
+            }
           )
           message = result.rows[0]
         } else if (payload.client_id) {
           const result = await db.rawQuery(
             `SELECT id, client_id
-             FROM group_messages
-             WHERE client_id = :clientId AND group_id = :groupId AND deleted_at IS NULL
+             FROM group_messages gm
+             WHERE gm.client_id = :clientId AND gm.group_id = :groupId AND gm.deleted_at IS NULL
+               AND gm.created_at >= COALESCE(
+                 (
+                   SELECT history_from
+                   FROM group_member_history
+                   WHERE group_id = :groupId AND suid = :suid::bigint
+                 ),
+                 '-infinity'::timestamptz
+               )
+               AND (
+                 :ttlMs::bigint IS NULL
+                 OR :ttlSince::timestamptz IS NULL
+                 OR gm.created_at < :ttlSince::timestamptz
+                 OR gm.created_at + (:ttlMs::bigint * INTERVAL '1 millisecond') > NOW()
+               )
              LIMIT 1`,
-            { clientId: payload.client_id, groupId }
+            {
+              clientId: payload.client_id,
+              groupId,
+              suid: mySuid,
+              ttlMs: group.ttl_ms === null ? null : String(group.ttl_ms),
+              ttlSince: group.ttl_since,
+            }
           )
           message = result.rows[0]
         }
@@ -171,7 +209,11 @@ export default class ChatReactionsController {
         clientId = message.client_id
         const adminUsers = await User.query().where('role_code', 'SUPER_ADMIN').select('suid')
         recipients = Array.from(
-          new Set([...memberSuids, mySuid, ...adminUsers.map((user) => String(user.suid))])
+          new Set([
+            ...getChatGroupParticipantSuids(group),
+            mySuid,
+            ...adminUsers.map((user) => String(user.suid)),
+          ])
         )
       }
 

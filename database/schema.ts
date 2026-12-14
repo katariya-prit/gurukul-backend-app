@@ -64,6 +64,21 @@ export class AuthAccessTokenSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class ChatConversationSettingSchema extends BaseModel {
+  static $columns = ['advancedPrivacy', 'conversationId', 'ttlMs', 'ttlSince', 'updatedAt'] as const
+  $columns = ChatConversationSettingSchema.$columns
+  @column()
+  declare advancedPrivacy: boolean
+  @column({ isPrimary: true })
+  declare conversationId: bigint | number
+  @column()
+  declare ttlMs: bigint | number | null
+  @column.dateTime()
+  declare ttlSince: DateTime | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
 export class ChatConversationSchema extends BaseModel {
   static $columns = ['createdAt', 'id', 'lastMessageAt', 'lastMessageId', 'lastMessagePreview', 'userHighId', 'userLowId'] as const
   $columns = ChatConversationSchema.$columns
@@ -103,8 +118,10 @@ export class ChatMessageReactionSchema extends BaseModel {
 }
 
 export class ChatMessageSchema extends BaseModel {
-  static $columns = ['body', 'clientId', 'conversationId', 'createdAt', 'deletedAt', 'id', 'senderId'] as const
+  static $columns = ['attachment', 'body', 'clientId', 'conversationId', 'createdAt', 'deletedAt', 'id', 'senderId'] as const
   $columns = ChatMessageSchema.$columns
+  @column()
+  declare attachment: any | null
   @column()
   declare body: string
   @column()
@@ -262,9 +279,45 @@ export class FunctionalityItemSchema extends BaseModel {
   declare updatedAt: DateTime
 }
 
+export class GroupJoinRequestSchema extends BaseModel {
+  static $columns = ['groupId', 'id', 'requestedAt', 'resolvedAt', 'resolvedBy', 'status', 'suid'] as const
+  $columns = GroupJoinRequestSchema.$columns
+  @column()
+  declare groupId: number
+  @column({ isPrimary: true })
+  declare id: bigint | number
+  @column.dateTime()
+  declare requestedAt: DateTime
+  @column.dateTime()
+  declare resolvedAt: DateTime | null
+  @column()
+  declare resolvedBy: bigint | number | null
+  @column()
+  declare status: string
+  @column()
+  declare suid: bigint | number
+}
+
+export class GroupMemberHistorySchema extends BaseModel {
+  static $columns = ['groupId', 'historyFrom', 'joinedAt', 'leftAt', 'suid'] as const
+  $columns = GroupMemberHistorySchema.$columns
+  @column({ isPrimary: true })
+  declare groupId: number
+  @column.dateTime()
+  declare historyFrom: DateTime
+  @column.dateTime()
+  declare joinedAt: DateTime
+  @column.dateTime()
+  declare leftAt: DateTime | null
+  @column()
+  declare suid: bigint | number
+}
+
 export class GroupMessageSchema extends BaseModel {
-  static $columns = ['body', 'clientId', 'createdAt', 'deletedAt', 'groupId', 'id', 'senderId'] as const
+  static $columns = ['attachment', 'body', 'clientId', 'createdAt', 'deletedAt', 'groupId', 'id', 'senderId'] as const
   $columns = GroupMessageSchema.$columns
+  @column()
+  declare attachment: any | null
   @column()
   declare body: string
   @column()
@@ -282,12 +335,20 @@ export class GroupMessageSchema extends BaseModel {
 }
 
 export class GroupSchema extends BaseModel {
-  static $columns = ['createdAt', 'createdBy', 'description', 'groupId', 'groupName', 'memberIds', 'updatedAt'] as const
+  static $columns = ['adminIds', 'advancedPrivacy', 'avatar', 'createdAt', 'createdBy', 'creatorLeft', 'description', 'groupId', 'groupName', 'inviteCreatedBy', 'inviteCreatedByAdmin', 'inviteToken', 'memberIds', 'settings', 'ttlMs', 'ttlSince', 'updatedAt'] as const
   $columns = GroupSchema.$columns
+  @column()
+  declare adminIds: any
+  @column()
+  declare advancedPrivacy: boolean
+  @column()
+  declare avatar: string | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime | null
   @column()
   declare createdBy: bigint | number | null
+  @column()
+  declare creatorLeft: boolean
   @column()
   declare description: string | null
   @column({ isPrimary: true })
@@ -295,7 +356,19 @@ export class GroupSchema extends BaseModel {
   @column()
   declare groupName: string
   @column()
+  declare inviteCreatedBy: bigint | number | null
+  @column()
+  declare inviteCreatedByAdmin: boolean
+  @column()
+  declare inviteToken: string | null
+  @column()
   declare memberIds: any
+  @column()
+  declare settings: any
+  @column()
+  declare ttlMs: bigint | number | null
+  @column.dateTime()
+  declare ttlSince: DateTime | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
 }

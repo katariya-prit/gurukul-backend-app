@@ -5,8 +5,10 @@ import transmit from '@adonisjs/transmit/services/main'
 
 const AccessTokensController = () => import('#controllers/access_tokens_controller')
 const ChatContactsController = () => import('#controllers/chat_contacts_controller')
+const ChatGroupsController = () => import('#controllers/chat_groups_controller')
 const ChatMessagesController = () => import('#controllers/chat_messages_controller')
 const ChatReactionsController = () => import('#controllers/chat_reactions_controller')
+const ChatUploadsController = () => import('#controllers/chat_uploads_controller')
 const DailyDarshansController = () => import('#controllers/daily_darshans_controller')
 const DashboardController = () => import('#controllers/dashboard_controller')
 const DashboardWidgetsController = () => import('#controllers/dashboard_widgets_controller')
@@ -34,6 +36,7 @@ const RolesController = () => import('#controllers/roles_controller')
 const SectionsController = () => import('#controllers/sections_controller')
 const UploadController = () => import('#controllers/uploads_controller')
 const UsersController = () => import('#controllers/users_controller')
+const SystemMetricsController = () => import('#controllers/system_metrics_controller')
 
 transmit.registerRoutes()
 
@@ -96,27 +99,23 @@ router
     router
       .delete('/delete/:id', [DepartmentsController, 'destroy'])
       .use(permission({ module: 'Department', action: 'delete' }))
-    router
-      .get('/:departmentId/functionalities', [DepartmentFunctionalitiesController, 'list'])
-      .use(
-        permission({
-          module: 'Department',
-          action: 'create',
-          anyOf: [
-            { module: 'Department', action: 'edit' },
-            { module: 'Functionality', action: 'view' },
-          ],
-        })
-      )
-    router
-      .put('/:departmentId/functionalities', [DepartmentFunctionalitiesController, 'sync'])
-      .use(
-        permission({
-          module: 'Department',
-          action: 'create',
-          anyOf: [{ module: 'Department', action: 'edit' }],
-        })
-      )
+    router.get('/:departmentId/functionalities', [DepartmentFunctionalitiesController, 'list']).use(
+      permission({
+        module: 'Department',
+        action: 'create',
+        anyOf: [
+          { module: 'Department', action: 'edit' },
+          { module: 'Functionality', action: 'view' },
+        ],
+      })
+    )
+    router.put('/:departmentId/functionalities', [DepartmentFunctionalitiesController, 'sync']).use(
+      permission({
+        module: 'Department',
+        action: 'create',
+        anyOf: [{ module: 'Department', action: 'edit' }],
+      })
+    )
   })
   .prefix('/departments')
   .use(apiAuth)
@@ -156,18 +155,16 @@ router
 
 router
   .group(() => {
-    router
-      .get('/', [FunctionalitiesController, 'index'])
-      .use(
-        permission({
-          module: 'Functionality',
-          action: 'view',
-          anyOf: [
-            { module: 'Department', action: 'create' },
-            { module: 'Department', action: 'edit' },
-          ],
-        })
-      )
+    router.get('/', [FunctionalitiesController, 'index']).use(
+      permission({
+        module: 'Functionality',
+        action: 'view',
+        anyOf: [
+          { module: 'Department', action: 'create' },
+          { module: 'Department', action: 'edit' },
+        ],
+      })
+    )
     router
       .post('/', [FunctionalitiesController, 'store'])
       .use(permission({ module: 'Functionality', action: 'create' }))
@@ -324,6 +321,8 @@ router
     router.get('/', [NotificationsController, 'index'])
     router.put('/read-all', [NotificationsController, 'markAllRead'])
     router.put('/:id/read', [NotificationsController, 'markRead'])
+    router.delete('/clear-all', [NotificationsController, 'clearAll'])
+    router.delete('/:id', [NotificationsController, 'destroy'])
   })
   .prefix('/notifications')
   .use(apiAuth)
@@ -349,6 +348,7 @@ router
     router
       .delete('/:id', [GroupsController, 'destroy'])
       .use(permission({ module: 'Group', action: 'delete' }))
+
   })
   .prefix('/groups')
   .use(apiAuth)
@@ -420,6 +420,26 @@ router
 
 router
   .group(() => {
+    router.get('/groups/:id', [ChatGroupsController, 'show'])
+    router.patch('/groups/:id', [ChatGroupsController, 'update'])
+    router.patch('/groups/:id/settings', [ChatGroupsController, 'updateSettings'])
+    router.put('/groups/:id/admins/:suid', [ChatGroupsController, 'updateAdmin'])
+    router.post('/groups/:id/members', [ChatGroupsController, 'addMembers'])
+    router.delete('/groups/:id/members/:suid', [ChatGroupsController, 'removeMember'])
+    router.post('/groups/:id/leave', [ChatGroupsController, 'leave'])
+    router.post('/groups/:id/invite', [ChatGroupsController, 'invite'])
+    router.delete('/groups/:id/invite', [ChatGroupsController, 'resetInvite'])
+    router.get('/groups/:id/requests', [ChatGroupsController, 'requests'])
+    router.post('/groups/:id/requests/:suid/approve', [ChatGroupsController, 'approveRequest'])
+    router.post('/groups/:id/requests/:suid/reject', [ChatGroupsController, 'rejectRequest'])
+    router.post('/invites/:token/join', [ChatGroupsController, 'joinInvite'])
+    router.get('/dm/:suid/settings', [ChatGroupsController, 'dmSettings'])
+    router.patch('/dm/:suid/settings', [ChatGroupsController, 'updateDmSettings'])
+    router.get('/uploads/config', [ChatUploadsController, 'config'])
+    router.post('/uploads/sign', [ChatUploadsController, 'sign'])
+    router.get('/users', [ChatContactsController, 'users'])
+    router.post('/presence/ping', [ChatContactsController, 'presencePing'])
+    router.get('/presence', [ChatContactsController, 'presence'])
     router.get('/users/lookup/:suid', [ChatContactsController, 'lookup'])
     router.get('/contacts', [ChatContactsController, 'index'])
     router.post('/contacts', [ChatContactsController, 'store'])
@@ -451,3 +471,15 @@ router.any('*', ({ response }: HttpContext) => {
     message: 'Resource not found',
   })
 })
+
+router
+  .group(() => {
+    router
+      .get('/metrics', [SystemMetricsController, 'index'])
+      .use(permission({ module: 'Settings', action: 'view' }))
+    router
+      .post('/simulate-load', [SystemMetricsController, 'simulateLoad'])
+      .use(permission({ module: 'Settings', action: 'edit' }))
+  })
+  .prefix('/system')
+  .use(apiAuth)

@@ -162,7 +162,31 @@ export interface ApiDefinition {
     submit: typeof routes['lesson_submissions.submit']
     forLesson: typeof routes['lesson_submissions.for_lesson']
   }
+  chatGroups: {
+    show: typeof routes['chat_groups.show']
+    update: typeof routes['chat_groups.update']
+    updateSettings: typeof routes['chat_groups.update_settings']
+    updateAdmin: typeof routes['chat_groups.update_admin']
+    addMembers: typeof routes['chat_groups.add_members']
+    removeMember: typeof routes['chat_groups.remove_member']
+    leave: typeof routes['chat_groups.leave']
+    invite: typeof routes['chat_groups.invite']
+    resetInvite: typeof routes['chat_groups.reset_invite']
+    requests: typeof routes['chat_groups.requests']
+    approveRequest: typeof routes['chat_groups.approve_request']
+    rejectRequest: typeof routes['chat_groups.reject_request']
+    joinInvite: typeof routes['chat_groups.join_invite']
+    dmSettings: typeof routes['chat_groups.dm_settings']
+    updateDmSettings: typeof routes['chat_groups.update_dm_settings']
+  }
+  chatUploads: {
+    config: typeof routes['chat_uploads.config']
+    sign: typeof routes['chat_uploads.sign']
+  }
   chatContacts: {
+    users: typeof routes['chat_contacts.users']
+    presencePing: typeof routes['chat_contacts.presence_ping']
+    presence: typeof routes['chat_contacts.presence']
     lookup: typeof routes['chat_contacts.lookup']
     index: typeof routes['chat_contacts.index']
     store: typeof routes['chat_contacts.store']

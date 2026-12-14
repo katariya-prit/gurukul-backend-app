@@ -10,10 +10,40 @@ import ChatConversation from '#models/chat_conversation'
 import ChatMessage from '#models/chat_message'
 import UserBlock from '#models/user_block'
 import { loadReactionMap } from '#services/chat_reaction_service'
-import { sendMessageValidator, markReadValidator, typingValidator } from '#validators/chat'
+import {
+  canAccessChatGroup,
+  canSendGroupMessages,
+  findChatGroup,
+  getChatGroupParticipantSuids,
+} from '#services/chat_group_access_service'
+import {
+  buildStoredAttachment,
+  previewText,
+  serializeAttachment,
+  type SerializedChatMessage,
+  type StoredChatAttachment,
+} from '#services/chat_attachment_service'
+import {
+  groupMessageValidator,
+  sendMessageValidator,
+  markReadValidator,
+  typingValidator,
+} from '#validators/chat'
 
 const typingRateLimits = new Map<string, number>()
 const maxBigIntId = 9_223_372_036_854_775_807n
+type ConversationListRow = {
+  id: string | number
+  other_user_id: string | number
+  other_user_name: string | null
+  other_user_avatar: string | null
+  other_user_role_code: string | null
+  last_message_preview: string
+  last_message_at: string | Date
+  unread_count: number | string
+  my_last_read_message_id: string | null
+  other_last_read_message_id: string | null
+}
 
 const typingRateLimitCleanup = setInterval(() => {
   const expiredBefore = Date.now() - 60_000
@@ -24,7 +54,7 @@ const typingRateLimitCleanup = setInterval(() => {
 
 typingRateLimitCleanup.unref()
 
-function serializeMsg(m: any) {
+function serializeMsg(m: any): SerializedChatMessage {
   const createdAtIso = m.created_at
     ? typeof m.created_at === 'string'
       ? m.created_at
@@ -53,6 +83,7 @@ function serializeMsg(m: any) {
     client_id: String(m.client_id || m.clientId || ''),
     deleted: false,
     created_at: createdAtIso,
+    attachment: serializeAttachment(m.attachment ?? null),
   }
 }
 
@@ -67,9 +98,11 @@ export async function ensureGroupMessagesTable() {
         sender_id BIGINT NOT NULL REFERENCES users(suid) ON DELETE CASCADE,
         body TEXT NOT NULL,
         client_id VARCHAR(120),
+        attachment JSONB NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         deleted_at TIMESTAMPTZ
       );
+      ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS attachment JSONB NULL;
       CREATE INDEX IF NOT EXISTS group_messages_group_id_id_idx ON group_messages (group_id, id);
       CREATE INDEX IF NOT EXISTS group_messages_sender_id_idx ON group_messages (sender_id);
     `)
@@ -87,18 +120,25 @@ export default class ChatMessagesController {
     try {
       const me = auth.getUserOrFail()
       const mySuid = String(me.suid)
-      const mySuidNum = Number(mySuid)
-
-      let rows: any[] = []
-      try {
-        const result = await db.rawQuery(
+      const result = await db.rawQuery<{ rows: ConversationListRow[] }>(
           `SELECT 
               c.id,
               c.user_low_id,
               c.user_high_id,
-              c.last_message_id,
-              c.last_message_at,
-              c.last_message_preview,
+              latest.id AS last_message_id,
+              latest.created_at AS last_message_at,
+              CASE
+                WHEN latest.attachment IS NOT NULL THEN
+                  CASE latest.attachment->>'kind'
+                    WHEN 'image' THEN '📷 Photo'
+                    WHEN 'video' THEN '🎬 Video'
+                    WHEN 'audio' THEN '🎵 Audio'
+                    ELSE '📄 ' || COALESCE(latest.attachment->>'name', 'attachment')
+                  END
+                WHEN LENGTH(COALESCE(latest.body, '')) > 120
+                  THEN LEFT(latest.body, 117) || '...'
+                ELSE COALESCE(latest.body, '')
+              END AS last_message_preview,
               c.created_at,
               CASE 
                 WHEN c.user_low_id = :mySuid::bigint THEN c.user_high_id 
@@ -112,16 +152,37 @@ export default class ChatMessagesController {
               COALESCE(
                 (SELECT COUNT(*) 
                  FROM chat_messages cm 
-                 WHERE cm.conversation_id = c.id 
+                 WHERE cm.conversation_id = c.id
                    AND cm.sender_id != :mySuid::bigint 
                    AND cm.deleted_at IS NULL
                    AND cm.id > COALESCE(my_read.last_read_message_id, 0)
+                   AND (
+                     cs.ttl_ms IS NULL
+                     OR cs.ttl_since IS NULL
+                     OR cm.created_at < cs.ttl_since
+                     OR cm.created_at + (cs.ttl_ms * INTERVAL '1 millisecond') > NOW()
+                   )
                 ), 0
               )::int AS unread_count
            FROM chat_conversations c
            JOIN users u ON u.suid = (
              CASE WHEN c.user_low_id = :mySuid::bigint THEN c.user_high_id ELSE c.user_low_id END
            )
+           LEFT JOIN chat_conversation_settings cs ON cs.conversation_id = c.id
+           JOIN LATERAL (
+             SELECT cm.id, cm.created_at, cm.body, cm.attachment
+             FROM chat_messages cm
+             WHERE cm.conversation_id = c.id
+               AND cm.deleted_at IS NULL
+               AND (
+                 cs.ttl_ms IS NULL
+                 OR cs.ttl_since IS NULL
+                 OR cm.created_at < cs.ttl_since
+                 OR cm.created_at + (cs.ttl_ms * INTERVAL '1 millisecond') > NOW()
+               )
+             ORDER BY cm.id DESC
+             LIMIT 1
+           ) latest ON true
            LEFT JOIN chat_reads my_read
              ON my_read.conversation_id = c.id
             AND my_read.user_id = :mySuid::bigint
@@ -133,46 +194,13 @@ export default class ChatMessagesController {
             END
            WHERE (c.user_low_id = :mySuid::bigint OR c.user_high_id = :mySuid::bigint)
              AND c.last_message_id IS NOT NULL
-           ORDER BY c.last_message_at DESC NULLS LAST`,
-          { mySuid: mySuidNum }
+           ORDER BY latest.created_at DESC NULLS LAST`,
+          { mySuid }
         )
-        rows = result.rows || []
-      } catch (dbErr) {
-        console.warn('[CHAT] Raw query in conversations failed, attempting Lucid fallback:', dbErr)
-        try {
-          const convList = await ChatConversation.query()
-            .where('user_low_id', mySuid as any)
-            .orWhere('user_high_id', mySuid as any)
-            .whereNotNull('last_message_id')
-            .preload('lowUser')
-            .preload('highUser')
-            .orderBy('last_message_at', 'desc')
-
-          rows = convList.map((c) => {
-            const isLow = String(c.userLowId) === mySuid
-            const otherUser = isLow ? c.highUser : c.lowUser
-            return {
-              id: c.id,
-              other_user_id: otherUser?.suid,
-              other_user_name: otherUser?.name,
-              other_user_avatar: otherUser?.avatar,
-              other_user_role_code: otherUser?.roleCode,
-              last_message_preview: c.lastMessagePreview,
-              last_message_at: c.lastMessageAt ? (c.lastMessageAt as any).toISO?.() || String(c.lastMessageAt) : null,
-              unread_count: 0,
-              my_last_read_message_id: null,
-              other_last_read_message_id: null,
-            }
-          })
-        } catch (fallbackErr) {
-          console.warn('[CHAT] Lucid fallback in conversations failed:', fallbackErr)
-          rows = []
-        }
-      }
 
       return response.ok({
         success: true,
-        data: rows.map((row: any) => ({
+        data: result.rows.map((row) => ({
           id: String(row.id),
           other_user: {
             suid: String(row.other_user_id),
@@ -194,9 +222,12 @@ export default class ChatMessagesController {
               : String(row.other_last_read_message_id),
         })),
       })
-    } catch (err: any) {
-      console.error('[CHAT ERROR] conversations endpoint error:', err)
-      return response.ok({ success: true, data: [] })
+    } catch (err) {
+      logger.error({ err }, 'Could not load chat conversations')
+      return response.internalServerError({
+        success: false,
+        message: 'Could not load chat conversations.',
+      })
     }
   }
 
@@ -224,6 +255,25 @@ export default class ChatMessagesController {
       .where('conversation_id', convId)
       .orderBy('id', 'desc')
       .limit(limit)
+
+    const settingsResult = await db.rawQuery<{
+      rows: Array<{ ttl_ms: number | string | null; ttl_since: string | Date | null }>
+    }>(
+      `SELECT ttl_ms, ttl_since
+       FROM chat_conversation_settings
+       WHERE conversation_id = :conversationId`,
+      { conversationId: convId }
+    )
+    const dmSettings = settingsResult.rows[0]
+    if (dmSettings?.ttl_ms && dmSettings.ttl_since) {
+      query.where((builder) => {
+        builder
+          .where('created_at', '<', dmSettings.ttl_since!)
+          .orWhereRaw(`created_at + (? * INTERVAL '1 millisecond') > NOW()`, [
+            Number(dmSettings.ttl_ms),
+          ])
+      })
+    }
 
     if (before && /^\d+$/.test(String(before))) {
       query.where('id', '<', String(before))
@@ -276,12 +326,19 @@ export default class ChatMessagesController {
       }
 
       const list = await db.rawQuery(
-        `SELECT m.id, m.conversation_id, m.sender_id, m.body, m.client_id, m.created_at, m.deleted_at,
+        `SELECT m.id, m.conversation_id, m.sender_id, m.body, m.client_id, m.attachment, m.created_at, m.deleted_at,
                 u.name AS sender_name, u.avatar AS sender_avatar
          FROM chat_messages m
          JOIN users u ON u.suid = m.sender_id
+         LEFT JOIN chat_conversation_settings cs ON cs.conversation_id = m.conversation_id
          WHERE m.conversation_id = ?
            AND m.deleted_at IS NULL
+           AND (
+             cs.ttl_ms IS NULL
+             OR cs.ttl_since IS NULL
+             OR m.created_at < cs.ttl_since
+             OR m.created_at + (cs.ttl_ms * INTERVAL '1 millisecond') > NOW()
+           )
          ORDER BY m.id ASC`,
         [conv.id]
       )
@@ -307,7 +364,9 @@ export default class ChatMessagesController {
       )
       const myRead = readState.rows.find((row) => row.user_id === mySuid)
       const peerRead = readState.rows.find((row) => row.user_id === peerSuid)
-      console.log(`[CHAT 200] Loaded ${list.rows.length} messages for peer ${peerSuid} (conv: ${conv.id})`)
+      console.log(
+        `[CHAT 200] Loaded ${list.rows.length} messages for peer ${peerSuid} (conv: ${conv.id})`
+      )
       return response.ok({
         success: true,
         data: list.rows.map((row: any) => ({
@@ -319,6 +378,7 @@ export default class ChatMessagesController {
           body: row.body,
           client_id: row.client_id,
           deleted: false,
+          attachment: serializeAttachment(row.attachment),
           reactions: reactionMap.get(String(row.id)) ?? {},
           created_at: new Date(row.created_at).toISOString(),
         })),
@@ -330,8 +390,11 @@ export default class ChatMessagesController {
         },
       })
     } catch (err) {
-      console.error(`[CHAT ERROR] peerMessages failed for ${peerSuid}:`, err)
-      return response.ok({ success: true, data: [] })
+      logger.error({ err, peerSuid }, 'Could not load direct chat messages')
+      return response.internalServerError({
+        success: false,
+        message: 'Could not load direct chat messages.',
+      })
     }
   }
 
@@ -352,6 +415,25 @@ export default class ChatMessagesController {
       }
 
       const payload = await request.validateUsing(sendMessageValidator)
+      let storedAttachment: StoredChatAttachment | null = null
+      if (payload.attachment) {
+        const result = buildStoredAttachment(payload.attachment, mySuid)
+        if ('error' in result) {
+          if (result.error === 'Cloudinary upload configuration is unavailable.') {
+            return response.serviceUnavailable({ success: false, message: result.error })
+          }
+          return response.unprocessableEntity({ success: false, message: result.error })
+        }
+        storedAttachment = result.attachment
+      }
+
+      const body = payload.body?.trim() ?? ''
+      if (!body && !storedAttachment) {
+        return response.unprocessableEntity({
+          success: false,
+          message: 'A message body or attachment is required.',
+        })
+      }
 
       if (payload.to_user_id === mySuid) {
         return response.badRequest({ success: false, message: 'You cannot message yourself.' })
@@ -376,9 +458,7 @@ export default class ChatMessagesController {
       // Ensure client_id is a valid UUID for PostgreSQL uuid column
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
       const effectiveClientId =
-        payload.client_id && uuidRegex.test(payload.client_id)
-          ? payload.client_id
-          : randomUUID()
+        payload.client_id && uuidRegex.test(payload.client_id) ? payload.client_id : randomUUID()
 
       // Determine low and high suid
       const meBig = BigInt(mySuid)
@@ -413,15 +493,20 @@ export default class ChatMessagesController {
         })
       }
 
-      const preview = payload.body.length > 120 ? payload.body.slice(0, 117) + '...' : payload.body
+      const preview = storedAttachment
+        ? previewText(storedAttachment.kind, storedAttachment.name, body)
+        : body.length > 120
+          ? body.slice(0, 117) + '...'
+          : body
       const now = DateTime.now()
 
       // Create message and update conversation
       const msg = await ChatMessage.create({
         conversationId: conv.id,
         senderId: mySuid as any,
-        body: payload.body,
+        body,
         clientId: effectiveClientId,
+        attachment: storedAttachment ?? null,
       })
 
       conv.lastMessageId = msg.id
@@ -487,14 +572,24 @@ export default class ChatMessagesController {
             },
           }),
         ])
-        console.log(`[CHAT SUCCESS] Message id ${msg.id} sent: "${preview}" from ${me.name} (${mySuid}) -> ${recipient.name} (${payload.to_user_id})`)
-        console.log(`[CHAT BROADCAST] Emitted to chat/${mySuid}, chat/${payload.to_user_id}, and notifications/${payload.to_user_id}`)
+        console.log(
+          `[CHAT SUCCESS] Message id ${msg.id} sent: "${preview}" from ${me.name} (${mySuid}) -> ${recipient.name} (${payload.to_user_id})`
+        )
+        console.log(
+          `[CHAT BROADCAST] Emitted to chat/${mySuid}, chat/${payload.to_user_id}, and notifications/${payload.to_user_id}`
+        )
       } catch (err) {
         console.error('[CHAT ERROR] Transmit broadcast error for chat message:', err)
       }
 
       return response.ok({ success: true, data: serialized })
     } catch (err: any) {
+      if (err instanceof errors.E_VALIDATION_ERROR) {
+        return response.unprocessableEntity({
+          success: false,
+          message: err.messages.map((item: { message: string }) => item.message).join(' '),
+        })
+      }
       console.error('[CHAT ERROR] store failed:', err)
       return response.badRequest({
         success: false,
@@ -521,21 +616,51 @@ export default class ChatMessagesController {
       }
 
       if (convKey.startsWith('group_')) {
-        await ensureGroupMessagesTable()
         const groupId = Number(convKey.replace(/^group_/, ''))
-        if (!groupId || isNaN(groupId)) {
-          return response.ok({ success: true, data: [] })
+        if (!Number.isSafeInteger(groupId) || groupId < 1) {
+          return response.badRequest({ success: false, message: 'Invalid group ID.' })
         }
 
+        const group = await findChatGroup(groupId)
+        if (!group) {
+          return response.notFound({ success: false, message: 'Group not found.' })
+        }
+        if (!canAccessChatGroup(group, mySuid, me.roleCode)) {
+          return response.forbidden({
+            success: false,
+            message: 'You are not a member of this group.',
+          })
+        }
+
+        await ensureGroupMessagesTable()
         const rows = await db.rawQuery(
-          `SELECT gm.id, gm.group_id, gm.sender_id, gm.body, gm.client_id, gm.created_at,
+          `SELECT gm.id, gm.group_id, gm.sender_id, gm.body, gm.client_id, gm.attachment, gm.created_at,
                   u.name AS sender_name, u.avatar AS sender_avatar
            FROM group_messages gm
            JOIN users u ON u.suid = gm.sender_id
            WHERE gm.group_id = :groupId
              AND gm.deleted_at IS NULL
+             AND gm.created_at >= COALESCE(
+               (
+                 SELECT history_from
+                 FROM group_member_history
+                 WHERE group_id = :groupId AND suid = :mySuid::bigint
+               ),
+               '-infinity'::timestamptz
+             )
+             AND (
+               :ttlMs::bigint IS NULL
+               OR :ttlSince::timestamptz IS NULL
+               OR gm.created_at < :ttlSince::timestamptz
+               OR gm.created_at + (:ttlMs::bigint * INTERVAL '1 millisecond') > NOW()
+             )
            ORDER BY gm.id ASC`,
-          { groupId }
+          {
+            groupId,
+            mySuid,
+            ttlMs: group.ttl_ms === null ? null : String(group.ttl_ms),
+            ttlSince: group.ttl_since,
+          }
         )
 
         const reactionMap = await loadReactionMap(
@@ -559,14 +684,18 @@ export default class ChatMessagesController {
             created_at: new Date(row.created_at).toISOString(),
             time: new Date(row.created_at).toISOString(),
             deleted: false,
+            attachment: serializeAttachment(row.attachment),
           })),
         })
       }
 
       return response.ok({ success: true, data: [] })
     } catch (err) {
-      console.warn('[CHAT] convMessages error:', err)
-      return response.ok({ success: true, data: [] })
+      logger.error({ err }, 'Could not load chat messages')
+      return response.internalServerError({
+        success: false,
+        message: 'Could not load chat messages.',
+      })
     }
   }
 
@@ -585,48 +714,68 @@ export default class ChatMessagesController {
         if (peerSuid) {
           const body = request.input('text') || request.input('body')
           const clientId = request.input('client_id')
-          request.updateBody({ to_user_id: peerSuid, body, client_id: clientId })
+          const attachment = request.input('attachment')
+          request.updateBody({ to_user_id: peerSuid, body, client_id: clientId, attachment })
           return this.store({ auth, request, response } as any)
         }
       }
 
       if (convKey.startsWith('group_')) {
-        await ensureGroupMessagesTable()
         const groupId = Number(convKey.replace(/^group_/, ''))
-        if (!groupId || isNaN(groupId)) {
+        if (!Number.isSafeInteger(groupId) || groupId < 1) {
           return response.badRequest({ success: false, message: 'Invalid group ID.' })
         }
 
-        const groupRes = await db.rawQuery(
-          `SELECT group_id, group_name, member_ids, created_by FROM groups WHERE group_id = :groupId LIMIT 1`,
-          { groupId }
-        )
-        const group = groupRes.rows[0]
+        const group = await findChatGroup(groupId)
         if (!group) {
           return response.notFound({ success: false, message: 'Group not found.' })
         }
 
-        const memberIds: number[] = Array.isArray(group.member_ids) ? group.member_ids.map(Number) : []
-        const isMember = memberIds.includes(Number(mySuid)) || me.roleCode === 'SUPER_ADMIN'
-        if (!isMember) {
-          return response.forbidden({ success: false, message: 'You are not a member of this group.' })
+        if (!canAccessChatGroup(group, mySuid, me.roleCode)) {
+          return response.forbidden({
+            success: false,
+            message: 'You are not a member of this group.',
+          })
+        }
+        if (!canSendGroupMessages(group, mySuid, me.roleCode)) {
+          return response.forbidden({
+            success: false,
+            message: 'Only group admins can send messages.',
+          })
         }
 
-        const body = String(request.input('text') || request.input('body') || '').trim()
-        if (!body) {
-          return response.badRequest({ success: false, message: 'Message body cannot be empty.' })
+        await ensureGroupMessagesTable()
+        const payload = await request.validateUsing(groupMessageValidator)
+        const body = (payload.text || payload.body || '').trim()
+        let storedAttachment: StoredChatAttachment | null = null
+        if (payload.attachment) {
+          const result = buildStoredAttachment(payload.attachment, mySuid, groupId)
+          if ('error' in result) {
+            if (result.error === 'Cloudinary upload configuration is unavailable.') {
+              return response.serviceUnavailable({ success: false, message: result.error })
+            }
+            return response.unprocessableEntity({ success: false, message: result.error })
+          }
+          storedAttachment = result.attachment
         }
-        const clientId = String(request.input('client_id') || '').trim() || null
+        if (!body && !storedAttachment) {
+          return response.unprocessableEntity({
+            success: false,
+            message: 'A message body or attachment is required.',
+          })
+        }
+        const clientId = payload.client_id?.trim() || null
 
         const insertRes = await db.rawQuery(
-          `INSERT INTO group_messages (group_id, sender_id, body, client_id, created_at)
-           VALUES (:groupId, :senderId, :body, :clientId, NOW())
-           RETURNING id, group_id, sender_id, body, client_id, created_at`,
+          `INSERT INTO group_messages (group_id, sender_id, body, client_id, attachment, created_at)
+           VALUES (:groupId, :senderId, :body, :clientId, :attachment::jsonb, NOW())
+           RETURNING id, group_id, sender_id, body, client_id, attachment, created_at`,
           {
             groupId,
             senderId: mySuid,
             body,
             clientId,
+            attachment: storedAttachment ? JSON.stringify(storedAttachment) : null,
           }
         )
         const row = insertRes.rows[0]
@@ -644,15 +793,22 @@ export default class ChatMessagesController {
           created_at: new Date(row.created_at).toISOString(),
           time: new Date(row.created_at).toISOString(),
           deleted: false,
+          reactions: {},
+          attachment: serializeAttachment(row.attachment),
         }
 
-        const preview = body.length > 120 ? body.slice(0, 117) + '...' : body
-        const broadcastTargets = Array.from(new Set([...memberIds, Number(mySuid)]))
+        const preview = storedAttachment
+          ? previewText(storedAttachment.kind, storedAttachment.name, body)
+          : body.length > 120
+            ? body.slice(0, 117) + '...'
+            : body
+        const broadcastTargets = Array.from(
+          new Set([...getChatGroupParticipantSuids(group), mySuid])
+        )
 
-        for (const targetId of broadcastTargets) {
-          const targetSuid = String(targetId)
-          try {
-            await transmit.broadcast(`chat/${targetSuid}`, {
+        const broadcastResults = await Promise.allSettled(
+          broadcastTargets.map((targetSuid) =>
+            transmit.broadcast(`chat/${targetSuid}`, {
               event: 'group.message.created',
               group_id: groupId,
               group_name: group.group_name,
@@ -660,10 +816,23 @@ export default class ChatMessagesController {
               from_user: {
                 suid: mySuid,
                 name: me.name,
-                avatar: me.avatar,
+                avatar: me.avatar ?? null,
               },
             })
-            if (targetSuid !== mySuid) {
+          )
+        )
+        for (const [index, result] of broadcastResults.entries()) {
+          if (result.status === 'rejected') {
+            logger.error(
+              { err: result.reason, recipientSuid: broadcastTargets[index], groupId },
+              'Group message broadcast failed'
+            )
+          }
+        }
+
+        for (const targetSuid of broadcastTargets) {
+          if (targetSuid !== mySuid) {
+            try {
               await transmit.broadcast(`notifications/${targetSuid}`, {
                 type: 'group_chat',
                 title: `${group.group_name}: ${me.name}`,
@@ -685,9 +854,12 @@ export default class ChatMessagesController {
                 is_read: false,
                 created_at: serializedGroupMsg.created_at,
               })
+            } catch (err) {
+              logger.warn(
+                { err, recipientSuid: targetSuid, groupId },
+                'Group message notification failed'
+              )
             }
-          } catch (bErr) {
-            console.warn(`[CHAT] Broadcast to group member ${targetSuid} failed:`, bErr)
           }
         }
 
@@ -696,6 +868,12 @@ export default class ChatMessagesController {
 
       return response.ok({ success: true })
     } catch (err) {
+      if (err instanceof errors.E_VALIDATION_ERROR) {
+        return response.unprocessableEntity({
+          success: false,
+          message: err.messages.map((item: { message: string }) => item.message).join(' '),
+        })
+      }
       console.warn('[CHAT] convPostMessage error:', err)
       return response.badRequest({ success: false, message: 'Failed to send message.' })
     }
@@ -719,7 +897,8 @@ export default class ChatMessagesController {
       return response.notFound({ success: false, message: 'Conversation not found.' })
     }
 
-    const otherSuid = String(conv.userLowId) === mySuid ? String(conv.userHighId) : String(conv.userLowId)
+    const otherSuid =
+      String(conv.userLowId) === mySuid ? String(conv.userHighId) : String(conv.userLowId)
     await this.markConversationRead(conv, mySuid, otherSuid, payload.up_to_message_id)
 
     return response.ok({ success: true })
@@ -761,12 +940,7 @@ export default class ChatMessagesController {
       return response.notFound({ success: false, message: 'Conversation not found.' })
     }
 
-    const result = await this.markConversationRead(
-      conv,
-      mySuid,
-      peerSuid,
-      payload.up_to_message_id
-    )
+    const result = await this.markConversationRead(conv, mySuid, peerSuid, payload.up_to_message_id)
     if (!result.changed) {
       return response.ok({ success: true, data: { changed: false } })
     }
@@ -799,7 +973,8 @@ export default class ChatMessagesController {
 
     const conv = await ChatConversation.find(msg.conversationId)
     if (conv) {
-      const otherSuid = String(conv.userLowId) === mySuid ? String(conv.userHighId) : String(conv.userLowId)
+      const otherSuid =
+        String(conv.userLowId) === mySuid ? String(conv.userHighId) : String(conv.userLowId)
       try {
         await Promise.all([
           transmit.broadcast(`chat/${mySuid}`, {
@@ -952,10 +1127,33 @@ export default class ChatMessagesController {
     try {
       const payload = await request.validateUsing(typingValidator)
       const senderSuid = String(me.suid)
-      const recipients = payload.to_suids.filter((suid) => suid !== senderSuid)
-      if (recipients.length === 0) return response.ok({ success: true })
+      let recipients = payload.to_suids.filter((suid) => suid !== senderSuid)
 
-      if (payload.conv_key.startsWith('dm_')) {
+      if (payload.conv_key.startsWith('group_')) {
+        const groupId = Number(payload.conv_key.slice('group_'.length))
+        if (!Number.isSafeInteger(groupId) || groupId < 1) {
+          return response.badRequest({ success: false, message: 'Invalid group ID.' })
+        }
+        const group = await findChatGroup(groupId)
+        if (!group) {
+          return response.notFound({ success: false, message: 'Group not found.' })
+        }
+        if (!canAccessChatGroup(group, senderSuid, me.roleCode)) {
+          return response.forbidden({
+            success: false,
+            message: 'You are not a member of this group.',
+          })
+        }
+        if (!canSendGroupMessages(group, senderSuid, me.roleCode)) {
+          return response.forbidden({
+            success: false,
+            message: 'Only group admins can send messages.',
+          })
+        }
+        const participants = new Set(getChatGroupParticipantSuids(group))
+        recipients = recipients.filter((suid) => participants.has(suid))
+      } else if (payload.conv_key.startsWith('dm_')) {
+        if (recipients.length === 0) return response.ok({ success: true })
         if (me.roleCode === 'STUDENT' || recipients.length !== 1) {
           return response.ok({ success: true })
         }
@@ -963,6 +1161,8 @@ export default class ChatMessagesController {
         const expectedConvKey = `dm_${[senderSuid, recipients[0]].sort().join('__')}`
         if (payload.conv_key !== expectedConvKey) return response.ok({ success: true })
       }
+
+      if (recipients.length === 0) return response.ok({ success: true })
 
       const rateLimitKey = `${senderSuid}:${payload.conv_key}`
       if (payload.typing) {
@@ -1020,6 +1220,7 @@ export default class ChatMessagesController {
         })
       }
       logger.warn({ err }, 'Typing endpoint failed')
+      return response.internalServerError({ success: false, message: 'Typing update failed.' })
     }
 
     return response.ok({ success: true })
